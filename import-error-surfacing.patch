@@ -1,0 +1,154 @@
+diff --git a/android/app/src/main/java/it/atm/app/data/repository/AuthRepositoryImpl.kt b/android/app/src/main/java/it/atm/app/data/repository/AuthRepositoryImpl.kt
+index 249c828..f408fa7 100644
+--- a/android/app/src/main/java/it/atm/app/data/repository/AuthRepositoryImpl.kt
++++ b/android/app/src/main/java/it/atm/app/data/repository/AuthRepositoryImpl.kt
+@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.flow.StateFlow
+ import kotlinx.coroutines.flow.asStateFlow
+ import kotlinx.coroutines.withContext
++import net.openid.appauth.AuthorizationException
+ import net.openid.appauth.AuthorizationRequest
+ import net.openid.appauth.AuthorizationResponse
+ import net.openid.appauth.AuthorizationService
+@@ -82,9 +83,7 @@ class AuthRepositoryImpl @Inject constructor(
+                 val tokenResponse = suspendCoroutine { cont ->
+                     authService.performTokenRequest(tokenRequest) { response, ex ->
+                         if (response != null) cont.resume(response)
+-                        else cont.resumeWithException(
+-                            ex ?: RuntimeException("Token exchange failed")
+-                        )
++                        else cont.resumeWithException(authException("Token exchange failed", ex))
+                     }
+                 }
+                 val accessToken = tokenResponse.accessToken
+@@ -127,9 +126,7 @@ class AuthRepositoryImpl @Inject constructor(
+                 val tokenResponse = suspendCoroutine { cont ->
+                     authService.performTokenRequest(tokenRequest) { response, ex ->
+                         if (response != null) cont.resume(response)
+-                        else cont.resumeWithException(
+-                            ex ?: RuntimeException("Token refresh failed")
+-                        )
++                        else cont.resumeWithException(authException("Token refresh failed", ex))
+                     }
+                 }
+                 val accessToken = tokenResponse.accessToken
+@@ -185,6 +182,17 @@ class AuthRepositoryImpl @Inject constructor(
+         tokenDataStore.clearAll()
+     }
+ 
++    private fun authException(context: String, ex: AuthorizationException?): Exception {
++        if (ex == null) return RuntimeException(context)
++        val detail = buildString {
++            ex.error?.let { append("error=").append(it).append(' ') }
++            ex.errorDescription?.let { append("desc=").append(it).append(' ') }
++            append("code=").append(ex.code)
++            append(" type=").append(ex.type)
++        }
++        return RuntimeException("$context [$detail]", ex)
++    }
++
+     private fun generateNonce(): String {
+         val bytes = ByteArray(16)
+         SecureRandom().nextBytes(bytes)
+diff --git a/android/app/src/main/java/it/atm/app/ui/login/LoginScreen.kt b/android/app/src/main/java/it/atm/app/ui/login/LoginScreen.kt
+index fbc94b6..8ee3e09 100644
+--- a/android/app/src/main/java/it/atm/app/ui/login/LoginScreen.kt
++++ b/android/app/src/main/java/it/atm/app/ui/login/LoginScreen.kt
+@@ -73,7 +73,10 @@ fun LoginScreen(
+                 val inputStream = context.contentResolver.openInputStream(it)
+                 val json = inputStream?.bufferedReader()?.use { reader -> reader.readText() }
+                 if (json != null) viewModel.importSession(json)
+-            } catch (_: Exception) {}
++                else viewModel.reportError("Could not open the selected file")
++            } catch (e: Exception) {
++                viewModel.reportError("Could not read the selected file: ${e.message}")
++            }
+         }
+     }
+ 
+diff --git a/android/app/src/main/java/it/atm/app/ui/login/LoginViewModel.kt b/android/app/src/main/java/it/atm/app/ui/login/LoginViewModel.kt
+index c17966c..49c2a36 100644
+--- a/android/app/src/main/java/it/atm/app/ui/login/LoginViewModel.kt
++++ b/android/app/src/main/java/it/atm/app/ui/login/LoginViewModel.kt
+@@ -107,21 +107,51 @@ class LoginViewModel @Inject constructor(
+         viewModelScope.launch {
+             _uiState.update { it.copy(isLoading = true, error = null) }
+             try {
+-                val session = SessionJson.fromJson(json)
++                val session = try {
++                    SessionJson.fromJson(json)
++                } catch (e: Exception) {
++                    AppLogger.e("NAV", "Session parse failed: %s", e.message)
++                    _uiState.update { it.copy(isLoading = false, error = "Could not read session file: ${e.message}") }
++                    return@launch
++                }
++
++                val auth = session.auth
++                if (auth?.accessToken == null) {
++                    _uiState.update { it.copy(isLoading = false, error = "Session file contains no access token") }
++                    return@launch
++                }
++
+                 if (accountManager.getActiveAccount() == null) {
+                     accountManager.createPendingAccount()
+                 }
+-                session.auth?.let { a ->
+-                    if (a.accessToken != null) {
+-                        tokenDataStore.saveTokens(
+-                            accessToken = a.accessToken,
+-                            refreshToken = a.refreshToken,
+-                            tokenType = a.tokenType ?: "Bearer",
+-                            expiresAt = a.expiresAt?.toLong() ?: (System.currentTimeMillis() + 3_600_000L)
+-                        )
++
++                tokenDataStore.saveTokens(
++                    accessToken = auth.accessToken,
++                    refreshToken = auth.refreshToken,
++                    tokenType = auth.tokenType ?: "Bearer",
++                    expiresAt = auth.expiresAt?.toLong() ?: (System.currentTimeMillis() + 3_600_000L)
++                )
++                session.deviceUid?.let { tokenDataStore.saveDeviceUid(it) }
++
++                // If the imported access token is already expired, refresh it now so we can
++                // surface the real outcome instead of silently landing back on the login screen.
++                val expiresAt = tokenDataStore.getExpiresAt()
++                if (expiresAt != null && expiresAt < System.currentTimeMillis()) {
++                    AppLogger.d("NAV", "Imported token expired, attempting refresh")
++                    try {
++                        authRepository.refreshAccessToken()
++                    } catch (e: Exception) {
++                        AppLogger.e("NAV", "Refresh of imported session failed: %s", e.message)
++                        _uiState.update {
++                            it.copy(
++                                isLoading = false,
++                                error = "Imported session has expired and could not be refreshed: ${e.message}"
++                            )
++                        }
++                        return@launch
+                     }
+                 }
+-                session.deviceUid?.let { tokenDataStore.saveDeviceUid(it) }
++
+                 val token = tokenDataStore.getAccessToken()
+                 if (token != null) {
+                     val deviceUid = tokenDataStore.getDeviceUid()
+@@ -135,12 +165,17 @@ class LoginViewModel @Inject constructor(
+                 _uiState.update { it.copy(isLoading = false) }
+             } catch (e: DuplicateAccountException) {
+                 _uiState.update { it.copy(isLoading = false, error = e.message ?: "Account already exists") }
+-            } catch (_: Exception) {
+-                _uiState.update { it.copy(isLoading = false, error = "Invalid session file") }
++            } catch (e: Exception) {
++                AppLogger.e("NAV", "Session import failed: %s", e.message)
++                _uiState.update { it.copy(isLoading = false, error = "Import failed: ${e.message}") }
+             }
+         }
+     }
+ 
++    fun reportError(message: String) {
++        _uiState.update { it.copy(isLoading = false, error = message) }
++    }
++
+     fun onResumed() {
+         if (_uiState.value.isLoading && !_uiState.value.isAuthenticated) {
+             _uiState.update { it.copy(isLoading = false) }

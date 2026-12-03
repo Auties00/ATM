@@ -107,21 +107,51 @@ class LoginViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
-                val session = SessionJson.fromJson(json)
+                val session = try {
+                    SessionJson.fromJson(json)
+                } catch (e: Exception) {
+                    AppLogger.e("NAV", "Session parse failed: %s", e.message)
+                    _uiState.update { it.copy(isLoading = false, error = "Could not read session file: ${e.message}") }
+                    return@launch
+                }
+
+                val auth = session.auth
+                if (auth?.accessToken == null) {
+                    _uiState.update { it.copy(isLoading = false, error = "Session file contains no access token") }
+                    return@launch
+                }
+
                 if (accountManager.getActiveAccount() == null) {
                     accountManager.createPendingAccount()
                 }
-                session.auth?.let { a ->
-                    if (a.accessToken != null) {
-                        tokenDataStore.saveTokens(
-                            accessToken = a.accessToken,
-                            refreshToken = a.refreshToken,
-                            tokenType = a.tokenType ?: "Bearer",
-                            expiresAt = a.expiresAt?.toLong() ?: (System.currentTimeMillis() + 3_600_000L)
-                        )
+
+                tokenDataStore.saveTokens(
+                    accessToken = auth.accessToken,
+                    refreshToken = auth.refreshToken,
+                    tokenType = auth.tokenType ?: "Bearer",
+                    expiresAt = auth.expiresAt?.toLong() ?: (System.currentTimeMillis() + 3_600_000L)
+                )
+                session.deviceUid?.let { tokenDataStore.saveDeviceUid(it) }
+
+                // If the imported access token is already expired, refresh it now so we can
+                // surface the real outcome instead of silently landing back on the login screen.
+                val expiresAt = tokenDataStore.getExpiresAt()
+                if (expiresAt != null && expiresAt < System.currentTimeMillis()) {
+                    AppLogger.d("NAV", "Imported token expired, attempting refresh")
+                    try {
+                        authRepository.refreshAccessToken()
+                    } catch (e: Exception) {
+                        AppLogger.e("NAV", "Refresh of imported session failed: %s", e.message)
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                error = "Imported session has expired and could not be refreshed: ${e.message}"
+                            )
+                        }
+                        return@launch
                     }
                 }
-                session.deviceUid?.let { tokenDataStore.saveDeviceUid(it) }
+
                 val token = tokenDataStore.getAccessToken()
                 if (token != null) {
                     val deviceUid = tokenDataStore.getDeviceUid()
@@ -135,10 +165,15 @@ class LoginViewModel @Inject constructor(
                 _uiState.update { it.copy(isLoading = false) }
             } catch (e: DuplicateAccountException) {
                 _uiState.update { it.copy(isLoading = false, error = e.message ?: "Account already exists") }
-            } catch (_: Exception) {
-                _uiState.update { it.copy(isLoading = false, error = "Invalid session file") }
+            } catch (e: Exception) {
+                AppLogger.e("NAV", "Session import failed: %s", e.message)
+                _uiState.update { it.copy(isLoading = false, error = "Import failed: ${e.message}") }
             }
         }
+    }
+
+    fun reportError(message: String) {
+        _uiState.update { it.copy(isLoading = false, error = message) }
     }
 
     fun onResumed() {

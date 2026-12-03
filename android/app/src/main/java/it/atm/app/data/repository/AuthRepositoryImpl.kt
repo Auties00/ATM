@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import net.openid.appauth.AuthorizationException
 import net.openid.appauth.AuthorizationRequest
 import net.openid.appauth.AuthorizationResponse
 import net.openid.appauth.AuthorizationService
@@ -82,9 +83,7 @@ class AuthRepositoryImpl @Inject constructor(
                 val tokenResponse = suspendCoroutine { cont ->
                     authService.performTokenRequest(tokenRequest) { response, ex ->
                         if (response != null) cont.resume(response)
-                        else cont.resumeWithException(
-                            ex ?: RuntimeException("Token exchange failed")
-                        )
+                        else cont.resumeWithException(authException("Token exchange failed", ex))
                     }
                 }
                 val accessToken = tokenResponse.accessToken
@@ -127,9 +126,7 @@ class AuthRepositoryImpl @Inject constructor(
                 val tokenResponse = suspendCoroutine { cont ->
                     authService.performTokenRequest(tokenRequest) { response, ex ->
                         if (response != null) cont.resume(response)
-                        else cont.resumeWithException(
-                            ex ?: RuntimeException("Token refresh failed")
-                        )
+                        else cont.resumeWithException(authException("Token refresh failed", ex))
                     }
                 }
                 val accessToken = tokenResponse.accessToken
@@ -183,6 +180,17 @@ class AuthRepositoryImpl @Inject constructor(
         AppLogger.d("AUTH","Logging out")
         _authStatus.value = AuthStatus.NeedsLogin
         tokenDataStore.clearAll()
+    }
+
+    private fun authException(context: String, ex: AuthorizationException?): Exception {
+        if (ex == null) return RuntimeException(context)
+        val detail = buildString {
+            ex.error?.let { append("error=").append(it).append(' ') }
+            ex.errorDescription?.let { append("desc=").append(it).append(' ') }
+            append("code=").append(ex.code)
+            append(" type=").append(ex.type)
+        }
+        return RuntimeException("$context [$detail]", ex)
     }
 
     private fun generateNonce(): String {

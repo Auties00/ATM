@@ -73,7 +73,10 @@ fun LoginScreen(
                 val inputStream = context.contentResolver.openInputStream(it)
                 val json = inputStream?.bufferedReader()?.use { reader -> reader.readText() }
                 if (json != null) viewModel.importSession(json)
-            } catch (_: Exception) {}
+                else viewModel.reportError("Could not open the selected file")
+            } catch (e: Exception) {
+                viewModel.reportError("Could not read the selected file: ${e.message}")
+            }
         }
     }
 
