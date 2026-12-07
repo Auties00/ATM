@@ -348,9 +348,11 @@ fun AccountTab(
                 iconBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
                 shape = CardShapeA,
                 items = listOf(
-                    FieldRow(Icons.Outlined.Badge, "First name", profile.name.ifBlank { null }, EditableField.FirstName),
-                    FieldRow(Icons.Outlined.Badge, "Last name", profile.surname.ifBlank { null }, EditableField.LastName),
-                    FieldRow(Icons.Outlined.Cake, "Date of birth", profile.birthDate?.take(10), EditableField.DateOfBirth),
+                    // Profile editing is disabled: the new app.atm.it API has no
+                    // update-profile endpoint, so these rows are read-only.
+                    FieldRow(Icons.Outlined.Badge, "First name", profile.name.ifBlank { null }, editable = null),
+                    FieldRow(Icons.Outlined.Badge, "Last name", profile.surname.ifBlank { null }, editable = null),
+                    FieldRow(Icons.Outlined.Cake, "Date of birth", profile.birthDate?.take(10), editable = null),
                 ),
                 onFieldTap = { editingField = it },
                 modifier = Modifier.graphicsLayer {
@@ -370,7 +372,7 @@ fun AccountTab(
                 items = listOf(
                     FieldRow(Icons.Outlined.Email, "Email", profile.email.ifBlank { null }, editable = null),
                     FieldRow(Icons.Outlined.Key, "Password", "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022", EditableField.Password),
-                    FieldRow(Icons.Outlined.Phone, "Phone", if (profile.phone.isNotBlank()) "${profile.phonePrefix} ${profile.phone}" else null, EditableField.Phone),
+                    FieldRow(Icons.Outlined.Phone, "Phone", if (profile.phone.isNotBlank()) "${profile.phonePrefix} ${profile.phone}" else null, editable = null),
                 ),
                 onFieldTap = { editingField = it },
                 modifier = Modifier.graphicsLayer {
