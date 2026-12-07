@@ -20,8 +20,6 @@ import it.atm.app.ui.home.HomeScreen
 import it.atm.app.ui.home.HomeViewModel
 import it.atm.app.ui.login.LoginScreen
 import it.atm.app.ui.login.LoginViewModel
-import it.atm.app.ui.onboarding.OnboardingScreen
-import it.atm.app.ui.onboarding.OnboardingViewModel
 import it.atm.app.util.ConnectivityObserver
 @Composable
 fun NavGraph(
@@ -56,18 +54,6 @@ fun NavGraph(
                     onLoginSuccess = {
                         navController.navigate(Screen.Home.route) {
                             popUpTo(Screen.Login.route) { inclusive = true }
-                        }
-                    }
-                )
-            }
-
-            composable(Screen.Onboarding.route) {
-                val viewModel: OnboardingViewModel = hiltViewModel()
-                OnboardingScreen(
-                    viewModel = viewModel,
-                    onComplete = {
-                        navController.navigate(Screen.Home.route) {
-                            popUpTo(Screen.Onboarding.route) { inclusive = true }
                         }
                     }
                 )

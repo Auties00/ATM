@@ -16,7 +16,6 @@ class TokenDataStore @Inject constructor(
     private val accountManager: AccountManager
 ) {
     private val prefs = context.getSharedPreferences("atm_device", Context.MODE_PRIVATE)
-    private var onboardingCompleteOverride: Boolean? = null
 
     // ---------------------------------------------------------------- session
 
@@ -42,18 +41,6 @@ class TokenDataStore @Inject constructor(
 
     fun saveDeviceGuid(guid: String) {
         if (guid.isNotBlank()) prefs.edit().putString(KEY_DEVICE_GUID, guid).apply()
-    }
-
-    // --------------------------------------------------------- onboarding flag
-
-    suspend fun setOnboardingComplete() {
-        onboardingCompleteOverride = true
-        accountManager.updateActiveAccount { it.copy(onboardingComplete = true) }
-    }
-
-    fun isOnboardingComplete(): Boolean {
-        return onboardingCompleteOverride
-            ?: (accountManager.getActiveAccount()?.onboardingComplete ?: false)
     }
 
     // ------------------------------------------------------ AEP/VTS device UID
@@ -84,7 +71,6 @@ class TokenDataStore @Inject constructor(
         if (activeId != null) {
             accountManager.removeAccount(activeId)
         }
-        onboardingCompleteOverride = null
     }
 
     private companion object {
