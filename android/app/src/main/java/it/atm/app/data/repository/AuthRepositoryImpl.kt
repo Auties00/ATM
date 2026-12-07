@@ -53,11 +53,37 @@ class AuthRepositoryImpl @Inject constructor(
         }
 
     override suspend fun checkAuthState() {
-        val userId = tokenDataStore.getUserId()
-        _authStatus.value = if (!userId.isNullOrBlank()) {
-            AuthStatus.Authenticated(userId)
-        } else {
-            AuthStatus.NeedsLogin
+        withContext(Dispatchers.IO) {
+            val userId = tokenDataStore.getUserId()
+            val account = accountManager.getActiveAccount()
+            if (userId.isNullOrBlank() || account == null) {
+                _authStatus.value = AuthStatus.NeedsLogin
+                return@withContext
+            }
+            if (account.email.isBlank()) {
+                // Session import before the profile is known: nothing to validate.
+                _authStatus.value = AuthStatus.Authenticated(userId)
+                return@withContext
+            }
+
+            val result = restClient.isValid(account.email, userId, tokenDataStore.getDeviceGuid())
+            _authStatus.value = when {
+                result.getOrNull() == true -> AuthStatus.Authenticated(userId)
+                result.isSuccess -> {
+                    // The server explicitly says the account is no longer valid.
+                    AppLogger.w("AUTH", "Session rejected by isValid")
+                    AuthStatus.NeedsLogin
+                }
+                else -> {
+                    // Offline/transient failure: keep the usable offline session.
+                    AppLogger.w(
+                        "AUTH",
+                        "Session validation unavailable: %s",
+                        result.exceptionOrNull()?.message
+                    )
+                    AuthStatus.Authenticated(userId)
+                }
+            }
         }
     }
 

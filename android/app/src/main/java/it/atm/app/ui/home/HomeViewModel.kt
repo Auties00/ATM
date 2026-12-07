@@ -85,12 +85,15 @@ class HomeViewModel @Inject constructor(
 
         viewModelScope.launch {
             authRepository.authStatus.collect { status ->
-                if (status is AuthStatus.NeedsLogin && !manualLogout && _subscriptions.value.isNotEmpty()) {
+                if (status is AuthStatus.NeedsLogin && !manualLogout) {
                     _snackbar.value = SnackbarMessage("Session expired. Please sign in again.")
                     _loggedOut.value = true
                 }
             }
         }
+
+        // Validate the stored userId with the new API on startup/foreground.
+        viewModelScope.launch { authRepository.checkAuthState() }
     }
 
     private fun loadCachedSubscriptions() {
