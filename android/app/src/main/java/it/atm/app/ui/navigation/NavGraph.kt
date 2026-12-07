@@ -33,13 +33,10 @@ fun NavGraph(
     val isOnline by connectivityObserver.isOnline.collectAsState(initial = true)
 
     LaunchedEffect(Unit) {
-        val hasToken = tokenDataStore.getAccessToken() != null
-        val onboardingDone = tokenDataStore.isOnboardingComplete()
-        startDestination = when {
-            !hasToken -> Screen.Login.route
-            !onboardingDone -> Screen.Onboarding.route
-            else -> Screen.Home.route
-        }
+        val hasToken = tokenDataStore.getUserId() != null
+        // The old subscription-migration onboarding is retired with the OIDC backend;
+        // it stays reachable from the Subscriptions tab for now.
+        startDestination = if (hasToken) Screen.Home.route else Screen.Login.route
     }
 
     val dest = startDestination ?: return
@@ -57,7 +54,7 @@ fun NavGraph(
                 LoginScreen(
                     viewModel = viewModel,
                     onLoginSuccess = {
-                        navController.navigate(Screen.Onboarding.route) {
+                        navController.navigate(Screen.Home.route) {
                             popUpTo(Screen.Login.route) { inclusive = true }
                         }
                     }
@@ -81,9 +78,6 @@ fun NavGraph(
                 HomeScreen(
                     viewModel = viewModel,
                     isOffline = !isOnline,
-                    onImportFromDevice = {
-                        navController.navigate(Screen.Onboarding.route)
-                    },
                     onLogout = {
                         navController.navigate(Screen.Login.route) {
                             popUpTo(Screen.Home.route) { inclusive = true }

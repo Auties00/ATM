@@ -97,17 +97,26 @@ data class Ticket(
     @SerialName("cardInformation") val cardInformation: String? = null,
     @SerialName("reservations") val reservations: List<String>? = null,
     @SerialName("linesCode") val linesCode: List<String>? = null,
+    // New app.atm.it loadTickets fields
+    @SerialName("ticketName") val ticketName: String? = null,
+    @SerialName("ticketInfo") val ticketInfo: String? = null,
+    @SerialName("qrCode") val qrCode: String? = null,
+    @SerialName("qrCodeAsset") val qrCodeAsset: String? = null,
+    @SerialName("validityStartDate") val validityStartDate: String? = null,
+    @SerialName("validityEndDate") val validityEndDate: String? = null,
+    @SerialName("remainingRuns") val remainingRuns: Int? = null,
 ) {
     val displayStatus: TicketStatus
         get() = when (status.uppercase()) {
-            "VALIDATED" -> TicketStatus.VALIDATED
+            "VALIDATED", "VALID", "ACTIVE" -> TicketStatus.VALIDATED
             "EXPIRED", "EXPIRED_NUMBER" -> TicketStatus.EXPIRED
-            "PURCHASED" -> TicketStatus.PURCHASED
+            "PURCHASED", "NOT_ACTIVATED", "ACTIVATABLE", "NEW" -> TicketStatus.PURCHASED
             else -> TicketStatus.UNKNOWN
         }
 
     val hasQrCode: Boolean
-        get() = qrCodeSettings?.generationMode?.equals("QRCODE_SERVER", ignoreCase = true) == true
+        get() = !qrCode.isNullOrBlank() || !qrCodeAsset.isNullOrBlank() ||
+            qrCodeSettings?.generationMode?.equals("QRCODE_SERVER", ignoreCase = true) == true
 
     val activeValidationId: String?
         get() = validations?.firstOrNull { it.isActive == true }?.validationId
@@ -155,6 +164,12 @@ data class AccountProfileResponse(
     @SerialName("phonePrefix") val phonePrefix: String = "",
     @SerialName("birthDate") val birthDate: String? = null,
     @SerialName("imagePath") val imagePath: String? = null,
+    // New app.atm.it getprofiledata fields
+    @SerialName("userName") val userName: String? = null,
+    @SerialName("firstName") val firstName: String? = null,
+    @SerialName("lastName") val lastName: String? = null,
+    @SerialName("cellPhoneNumber") val cellPhoneNumber: String? = null,
+    @SerialName("userId") val userId: String? = null,
 )
 
 @Serializable

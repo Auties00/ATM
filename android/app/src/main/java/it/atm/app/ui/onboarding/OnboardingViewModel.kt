@@ -44,7 +44,7 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch {
             val minDelay = async { delay(1500L) }
             try {
-                val token = tokenDataStore.getAccessToken()
+                val token = tokenDataStore.getUserId()
                     ?: throw RuntimeException("Not authenticated")
                 val deviceUid = tokenDataStore.getDeviceUid()
                 restClient.fetchChecks(token, deviceUid).fold(
@@ -77,7 +77,7 @@ class OnboardingViewModel @Inject constructor(
         _uiState.update { it.copy(phase = ImportPhase.Transferring, error = null) }
         viewModelScope.launch {
             try {
-                val token = tokenDataStore.getAccessToken()
+                val token = tokenDataStore.getUserId()
                     ?: throw RuntimeException("Not authenticated")
                 val deviceUid = tokenDataStore.getDeviceUid()
                 subscriptionRepository.transferSubscriptions(token, deviceUid).fold(

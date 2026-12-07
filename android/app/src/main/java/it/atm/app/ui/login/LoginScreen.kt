@@ -1,5 +1,6 @@
 package it.atm.app.ui.login
 
+import android.content.res.Configuration
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,18 +14,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.FileOpen
-import androidx.compose.material.icons.outlined.Login
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.DirectionsTransit
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -33,15 +41,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import net.openid.appauth.AuthorizationException
-import net.openid.appauth.AuthorizationResponse
+import it.atm.app.BuildConfig
+import it.atm.app.ui.theme.AtmTheme
 
 @Composable
 fun LoginScreen(
@@ -52,18 +68,10 @@ fun LoginScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val authLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val data = result.data
-        if (data != null) {
-            val response = AuthorizationResponse.fromIntent(data)
-            val exception = AuthorizationException.fromIntent(data)
-            viewModel.handleAuthResult(response, exception)
-        } else {
-            viewModel.onResumed()
-        }
-    }
+    var email by rememberSaveable { mutableStateOf("") }
+    // Not rememberSaveable: a password must not be persisted in saved instance state.
+    var password by remember { mutableStateOf("") }
+    var showPassword by rememberSaveable { mutableStateOf(false) }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -91,6 +99,33 @@ fun LoginScreen(
         }
     }
 
+    LoginContent(
+        email = email,
+        password = password,
+        showPassword = showPassword,
+        isLoading = uiState.isLoading,
+        snackbarHostState = snackbarHostState,
+        onEmailChange = { email = it },
+        onPasswordChange = { password = it },
+        onTogglePassword = { showPassword = !showPassword },
+        onLogin = { viewModel.login(email, password) },
+        onImport = { filePickerLauncher.launch(arrayOf("application/json", "*/*")) }
+    )
+}
+
+@Composable
+private fun LoginContent(
+    email: String,
+    password: String,
+    showPassword: Boolean,
+    isLoading: Boolean,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onEmailChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onTogglePassword: () -> Unit,
+    onLogin: () -> Unit,
+    onImport: () -> Unit
+) {
     Box {
         Scaffold { paddingValues ->
             Box(
@@ -130,13 +165,13 @@ fun LoginScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = "Your transit companion",
+                        text = "Sign in with your ATM account",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
 
-                    Spacer(modifier = Modifier.weight(1f))
+                    Spacer(modifier = Modifier.height(28.dp))
 
                     Column(
                         modifier = Modifier
@@ -145,21 +180,62 @@ fun LoginScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        OutlinedTextField(
+                            value = email,
+                            onValueChange = onEmailChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !isLoading,
+                            singleLine = true,
+                            label = { Text("Email") },
+                            leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null) },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Email,
+                                imeAction = ImeAction.Next
+                            ),
+                            shape = MaterialTheme.shapes.large
+                        )
+
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = onPasswordChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !isLoading,
+                            singleLine = true,
+                            label = { Text("Password") },
+                            leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                            trailingIcon = {
+                                IconButton(onClick = onTogglePassword, enabled = !isLoading) {
+                                    Icon(
+                                        if (showPassword) Icons.Outlined.VisibilityOff
+                                        else Icons.Outlined.Visibility,
+                                        contentDescription = if (showPassword) "Hide password" else "Show password"
+                                    )
+                                }
+                            },
+                            visualTransformation = if (showPassword) VisualTransformation.None
+                            else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Done
+                            ),
+                            shape = MaterialTheme.shapes.large
+                        )
+
                         Button(
-                            onClick = { viewModel.initiateLogin(context, authLauncher) },
+                            onClick = onLogin,
                             modifier = Modifier.fillMaxWidth().height(56.dp),
-                            enabled = !uiState.isLoading,
+                            enabled = !isLoading && email.isNotBlank() && password.isNotBlank(),
                             shape = MaterialTheme.shapes.large
                         ) {
                             Icon(Icons.AutoMirrored.Outlined.Login, null, Modifier.size(ButtonDefaults.IconSize))
                             Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                            Text("Sign in with ATM account", style = MaterialTheme.typography.labelLarge)
+                            Text("Log in", style = MaterialTheme.typography.labelLarge)
                         }
 
                         OutlinedButton(
-                            onClick = { filePickerLauncher.launch(arrayOf("application/json", "*/*")) },
+                            onClick = onImport,
                             modifier = Modifier.fillMaxWidth().height(56.dp),
-                            enabled = !uiState.isLoading,
+                            enabled = !isLoading,
                             shape = MaterialTheme.shapes.large
                         ) {
                             Icon(Icons.Outlined.FileOpen, null, Modifier.size(ButtonDefaults.IconSize))
@@ -168,12 +244,16 @@ fun LoginScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Text("v1.0.0", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        "v${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    )
                     Spacer(modifier = Modifier.height(32.dp))
                 }
 
-                if (uiState.isLoading) {
+                if (isLoading) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f)
@@ -189,6 +269,36 @@ fun LoginScreen(
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp)
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                shape = MaterialTheme.shapes.medium,
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "Login light")
+@Preview(
+    showBackground = true,
+    name = "Login dark",
+    uiMode = Configuration.UI_MODE_NIGHT_YES
+)
+@Composable
+private fun LoginContentPreview() {
+    AtmTheme(dynamicColor = false) {
+        LoginContent(
+            email = "mario.rossi@example.com",
+            password = "password",
+            showPassword = false,
+            isLoading = false,
+            onEmailChange = {},
+            onPasswordChange = {},
+            onTogglePassword = {},
+            onLogin = {},
+            onImport = {}
         )
     }
 }

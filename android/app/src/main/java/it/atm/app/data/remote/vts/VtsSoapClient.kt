@@ -69,7 +69,7 @@ class VtsSoapClient @Inject constructor(
                 " UserLangType=\"IT\" ErrorMsgLangType=\"IT\"/>" +
                 "<vts:ApplicationInfo" +
                 " ApplicationKeyId=\"${AuthConstants.APP_KEY}\"" +
-                " ApplicationName=\"ATM\"" +
+                " ApplicationName=\"${AuthConstants.APP_NAME}\"" +
                 " ApplicationVersion=\"${AuthConstants.APP_VERSION}\"" +
                 " ApplicationSignature=\"${AuthConstants.CERT_SHA256_B64}\"" +
                 " SdkVersion=\"${AuthConstants.SDK_VERSION}\"" +
@@ -232,19 +232,32 @@ class VtsSoapClient @Inject constructor(
         }
     }
 
-    private fun deriveVtsEmail(accessToken: String): String {
-        val parts = accessToken.split(".")
-        if (parts.size < 2) return ""
-        val payload = String(Base64.decode(parts[1], Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP))
-        val sub = try {
-            Json.parseToJsonElement(payload).jsonObject["sub"]?.jsonPrimitive?.content
-        } catch (_: Exception) { null } ?: return ""
-        val md5 = java.security.MessageDigest.getInstance("MD5").digest(sub.toByteArray())
+    private fun deriveVtsEmail(userId: String): String {
+        // New API passes the userId (a GUID) directly; legacy callers passed a JWT.
+        val subject = runCatching {
+            val parts = userId.split(".")
+            if (parts.size >= 2) {
+                val payload = String(Base64.decode(parts[1], Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP))
+                Json.parseToJsonElement(payload).jsonObject["sub"]?.jsonPrimitive?.content
+            } else {
+                userId.takeIf { it.isNotBlank() }
+            }
+        }.getOrNull() ?: return ""
+        val md5 = java.security.MessageDigest.getInstance("MD5").digest(subject.toByteArray())
         return "${@OptIn(ExperimentalStdlibApi::class) md5.toHexString()}@mooney.it"
     }
 
-    suspend fun getDevices(sessionId: String): String = withContext(Dispatchers.IO) {
-        val body = buildRequestFunction("vts_FuncGetDevices", "", sessionId)
+    suspend fun getDevices(sessionId: String, email: String? = null): String = withContext(Dispatchers.IO) {
+        val body = if (!email.isNullOrBlank()) {
+            // Filter 55 = user email, filter 71 = SMART devices (matches the official SDK's
+            // GetDevices.getDevices(email, connection)).
+            val paramsBody =
+                "<vts:Parameter ParameterId=\"55\" ParameterValue=\"$email\"/>" +
+                    "<vts:Parameter ParameterId=\"71\" ParameterValue=\"SMART\"/>"
+            buildRequestFunctionWithBody("vts_FuncGetDevices", paramsBody, sessionId)
+        } else {
+            buildRequestFunction("vts_FuncGetDevices", "", sessionId)
+        }
         sendSoap(AuthConstants.SOAP_REQUEST_FUNCTION, body)
     }
 

@@ -16,7 +16,6 @@ import it.atm.app.domain.repository.TicketRepository
 import it.atm.app.qr.BarcodeEncoder
 
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -73,8 +72,8 @@ class TicketQrViewModel @Inject constructor(
         _subtitle.value = buildString {
             if (!ticket.route.isNullOrBlank()) append(ticket.route)
             if (ticket.showAmount && ticket.amount > 0) {
-                if (isNotBlank()) append(" \u2022 ")
-                append("%.2f\u00A0\u20AC".format(ticket.amount))
+                if (isNotBlank()) append(" • ")
+                append("%.2f €".format(ticket.amount))
             }
         }
         _statusLabel.value = when (ticket.displayStatus) {
@@ -104,22 +103,21 @@ class TicketQrViewModel @Inject constructor(
         viewModelScope.launch {
             _isValidating.value = true
             try {
-                val token = tokenDataStore.getAccessToken()
+                val userId = tokenDataStore.getUserId()
                     ?: throw RuntimeException("Not authenticated")
-                val deviceUid = tokenDataStore.getDeviceUid()
+                val deviceGuid = tokenDataStore.getDeviceGuid()
                 val coordinates = if (latitude != null && longitude != null
                     && latitude.isFinite() && longitude.isFinite()) {
                     TicketValidateCoordinates(latitude, longitude)
                 } else null
                 ticketRepository.validateTicket(
-                    token, deviceUid, ticket.ticketId,
+                    userId, deviceGuid, ticket.ticketId,
                     coordinates = coordinates
                 ).fold(
                     onSuccess = {
                         _canValidate.value = false
                         _statusLabel.value = "Active"
                         _statusColor.value = Color(0xFF358551)
-                        if (ticket.hasQrCode) fetchQrCode(ticket)
                     },
                     onFailure = { e -> _error.value = "Validation failed: ${e.message}" }
                 )
@@ -134,34 +132,22 @@ class TicketQrViewModel @Inject constructor(
     private fun fetchQrCode(ticket: Ticket) {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
-            val settings = ticket.qrCodeSettings
-            val autoRefresh = settings?.hasAutoRefresh == true
-            val refreshInterval = settings?.refreshInterval ?: 30_000L
-
-            while (true) {
-                _isLoadingQr.value = true
-                _error.value = null
-                try {
-                    val token = tokenDataStore.getAccessToken()
-                        ?: throw RuntimeException("Not authenticated")
-                    val deviceUid = tokenDataStore.getDeviceUid()
-                    ticketRepository.fetchTicketQrCode(token, deviceUid, ticket.ticketId, ticket.activeValidationId).fold(
-                        onSuccess = { data ->
-                            renderQr(data)
-                            _qrMessage.value = data.qrCodeDescription ?: data.qrCodeInfoValidationMessage
-                        },
-                        onFailure = { e ->
-                            if (_qrBitmap.value == null) _error.value = "Failed to load QR code: ${e.message}"
-                        }
-                    )
-                } catch (e: Exception) {
-                    if (_qrBitmap.value == null) _error.value = "Failed to load QR code: ${e.message}"
-                } finally {
-                    _isLoadingQr.value = false
-                }
-
-                if (!autoRefresh) break
-                delay(refreshInterval.coerceAtLeast(5_000L))
+            _isLoadingQr.value = true
+            _error.value = null
+            try {
+                ticketRepository.fetchTicketQrCode(ticket).fold(
+                    onSuccess = { data ->
+                        renderQr(data)
+                        _qrMessage.value = data.qrCodeDescription ?: data.qrCodeInfoValidationMessage
+                    },
+                    onFailure = { e ->
+                        if (_qrBitmap.value == null) _error.value = "Failed to load QR code: ${e.message}"
+                    }
+                )
+            } catch (e: Exception) {
+                if (_qrBitmap.value == null) _error.value = "Failed to load QR code: ${e.message}"
+            } finally {
+                _isLoadingQr.value = false
             }
         }
     }

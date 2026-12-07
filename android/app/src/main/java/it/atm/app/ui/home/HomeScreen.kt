@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +38,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import it.atm.app.data.remote.rest.Ticket
@@ -65,8 +69,6 @@ import it.atm.app.ui.qrcode.QrCodeViewModel
 import it.atm.app.ui.ticket.TicketQrScreen
 import it.atm.app.ui.ticket.TicketQrViewModel
 import it.atm.app.auth.AccountManager
-import net.openid.appauth.AuthorizationException
-import net.openid.appauth.AuthorizationResponse
 import androidx.core.net.toUri
 
 private const val BUY_TICKETS_URL = "https://giromilano.atm.it/#!/shopping"
@@ -75,7 +77,6 @@ private const val BUY_TICKETS_URL = "https://giromilano.atm.it/#!/shopping"
 fun HomeScreen(
     viewModel: HomeViewModel,
     isOffline: Boolean,
-    onImportFromDevice: () -> Unit,
     onLogout: () -> Unit
 ) {
     val subscriptions by viewModel.subscriptions.collectAsState()
@@ -167,7 +168,7 @@ fun HomeScreen(
             floatingActionButton = {
                 when (selectedTab) {
                     0 -> ExtendedFloatingActionButton(
-                        onClick = { if (!isOffline) onImportFromDevice() },
+                        onClick = { if (!isOffline) viewModel.transferSubscriptions() },
                         icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                         text = { Text("Add Subscription") },
                         shape = MaterialTheme.shapes.extraLarge,
@@ -267,23 +268,12 @@ fun HomeScreen(
         LaunchedEffect(addAccountUiState.error) {
             addAccountUiState.error?.let { error ->
                 addAccountLoginViewModel.clearError()
-                showAddAccountSheet = false
-                showAccountSwitcher = false
-                viewModel.cancelAddAccount()
                 viewModel.showSnackbar(error)
             }
         }
 
-        val addAccountAuthLauncher = rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.StartActivityForResult()
-        ) { result ->
-            val data = result.data
-            if (data != null) {
-                val response = AuthorizationResponse.fromIntent(data)
-                val exception = AuthorizationException.fromIntent(data)
-                addAccountLoginViewModel.handleAuthResult(response, exception)
-            }
-        }
+        var addAccountEmail by remember { mutableStateOf("") }
+        var addAccountPassword by remember { mutableStateOf("") }
 
         val addAccountFilePicker = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenDocument()
@@ -293,14 +283,19 @@ fun HomeScreen(
                     val json = context.contentResolver.openInputStream(it)
                         ?.bufferedReader()?.use { r -> r.readText() }
                     if (json != null) addAccountLoginViewModel.importSession(json)
-                } catch (_: Exception) {}
+                    else addAccountLoginViewModel.reportError("Could not open the selected file")
+                } catch (e: Exception) {
+                    addAccountLoginViewModel.reportError("Could not read the selected file: ${e.message}")
+                }
             }
         }
 
         AlertDialog(
             onDismissRequest = {
-                showAddAccountSheet = false
-                viewModel.cancelAddAccount()
+                if (!addAccountUiState.isLoading) {
+                    showAddAccountSheet = false
+                    viewModel.cancelAddAccount()
+                }
             },
             title = {
                 Text(
@@ -318,17 +313,37 @@ fun HomeScreen(
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        OutlinedTextField(
+                            value = addAccountEmail,
+                            onValueChange = { addAccountEmail = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Email") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                        )
+
+                        OutlinedTextField(
+                            value = addAccountPassword,
+                            onValueChange = { addAccountPassword = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Password") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                        )
+
                         Button(
                             onClick = {
                                 addAccountLoginViewModel.clearError()
-                                addAccountLoginViewModel.initiateLogin(context, addAccountAuthLauncher)
+                                addAccountLoginViewModel.login(addAccountEmail, addAccountPassword)
                             },
                             modifier = Modifier.fillMaxWidth().height(56.dp),
+                            enabled = addAccountEmail.isNotBlank() && addAccountPassword.isNotBlank(),
                             shape = MaterialTheme.shapes.large
                         ) {
                             Icon(Icons.Outlined.Person, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Sign in with ATM account")
+                            Text("Log in")
                         }
 
                         OutlinedButton(
@@ -348,10 +363,13 @@ fun HomeScreen(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = {
-                    showAddAccountSheet = false
-                    viewModel.cancelAddAccount()
-                }) { Text("Cancel") }
+                TextButton(
+                    onClick = {
+                        showAddAccountSheet = false
+                        viewModel.cancelAddAccount()
+                    },
+                    enabled = !addAccountUiState.isLoading
+                ) { Text("Cancel") }
             }
         )
     }

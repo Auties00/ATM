@@ -7,12 +7,15 @@ import kotlinx.coroutines.flow.Flow
 
 
 interface TicketRepository {
-    suspend fun fetchTickets(token: String, deviceUid: String): Result<List<Ticket>>
+    suspend fun fetchTickets(userId: String, deviceGuid: String): Result<List<Ticket>>
     fun getCachedTickets(): Flow<List<Ticket>>
-    suspend fun fetchTicketQrCode(token: String, deviceUid: String, ticketId: String, validationId: String?): Result<TicketQrCodeResponse>
+
+    /** New API returns the QR payload inside the ticket, so no extra call is needed. */
+    suspend fun fetchTicketQrCode(ticket: Ticket): Result<TicketQrCodeResponse>
+
     suspend fun validateTicket(
-        token: String,
-        deviceUid: String,
+        userId: String,
+        deviceGuid: String,
         ticketId: String,
         coordinates: TicketValidateCoordinates? = null,
         runsNr: Int? = null,

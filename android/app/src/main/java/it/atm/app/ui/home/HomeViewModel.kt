@@ -7,7 +7,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import it.atm.app.data.local.ProfileDataStore
 import it.atm.app.data.local.SessionJson
-import it.atm.app.data.local.AuthBlock
+import it.atm.app.data.local.SessionAuth
 import it.atm.app.data.local.SessionSubscription
 import it.atm.app.data.local.SubscriptionDataStore
 import it.atm.app.data.local.TokenDataStore
@@ -117,16 +117,15 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun fetchAndApplyProfile() {
-        val token = tokenDataStore.getAccessToken() ?: return
-        val deviceUid = tokenDataStore.getDeviceUid()
-        restClient.syncAccount(token, deviceUid)
-        val p = restClient.fetchAccountProfile(token, deviceUid).getOrThrow()
+        val userId = tokenDataStore.getUserId() ?: return
+        val deviceGuid = tokenDataStore.getDeviceGuid()
+        val p = restClient.fetchProfileV2(userId, deviceGuid).getOrThrow()
         _profile.value = UserProfile(
-            name = p.name,
-            surname = p.surname,
+            name = p.firstName ?: p.name,
+            surname = p.lastName ?: p.surname,
             email = p.email,
             confirmedEmail = p.confirmedEmail,
-            phone = p.phone,
+            phone = p.cellPhoneNumber ?: p.phone,
             phonePrefix = p.phonePrefix,
             birthDate = p.birthDate,
             imagePath = p.imagePath,
@@ -166,11 +165,11 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             _isProfileUpdating.value = true
             try {
-                val token = tokenDataStore.getAccessToken()
+                val userId = tokenDataStore.getUserId()
                     ?: throw RuntimeException("Not authenticated")
                 val deviceUid = tokenDataStore.getDeviceUid()
                 restClient.updateAccount(
-                    token, deviceUid,
+                    userId, deviceUid,
                     name = updated.name,
                     surname = updated.surname,
                     phone = updated.phone,
@@ -199,10 +198,10 @@ class HomeViewModel @Inject constructor(
             _isLoading.value = true
             _snackbar.value = null
             try {
-                val token = tokenDataStore.getAccessToken()
+                val userId = tokenDataStore.getUserId()
                     ?: throw RuntimeException("Not authenticated")
                 val deviceUid = tokenDataStore.getDeviceUid()
-                subscriptionRepository.syncSubscriptions(token, deviceUid).fold(
+                subscriptionRepository.syncSubscriptions(userId, deviceUid).fold(
                     onSuccess = { _subscriptions.value = it },
                     onFailure = { _snackbar.value = SnackbarMessage(it.message ?: "Sync failed") }
                 )
@@ -214,13 +213,41 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    fun transferSubscriptions() {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _snackbar.value = null
+            try {
+                val userId = tokenDataStore.getUserId()
+                    ?: throw RuntimeException("Not authenticated")
+                val deviceUid = tokenDataStore.getDeviceUid()
+                subscriptionRepository.transferSubscriptions(userId, deviceUid).fold(
+                    onSuccess = { subs ->
+                        _subscriptions.value = subs
+                        _snackbar.value = SnackbarMessage(
+                            if (subs.isEmpty()) "No subscriptions found" else "Subscriptions synced",
+                            isError = false
+                        )
+                    },
+                    onFailure = { e ->
+                        _snackbar.value = SnackbarMessage(e.message ?: "Subscription transfer failed")
+                    }
+                )
+            } catch (e: Exception) {
+                _snackbar.value = SnackbarMessage(e.message ?: "Subscription transfer failed")
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
     fun refreshTickets() {
         viewModelScope.launch {
             _isTicketsLoading.value = true
             try {
-                val token = tokenDataStore.getAccessToken() ?: return@launch
-                val deviceUid = tokenDataStore.getDeviceUid()
-                ticketRepository.fetchTickets(token, deviceUid)
+                val userId = tokenDataStore.getUserId() ?: return@launch
+                val deviceGuid = tokenDataStore.getDeviceGuid()
+                ticketRepository.fetchTickets(userId, deviceGuid)
                     .onFailure { AppLogger.w("REST", "Ticket fetch failed: %s", it.message) }
             } catch (_: Exception) {
             } finally {
@@ -236,12 +263,11 @@ class HomeViewModel @Inject constructor(
             try {
                 val subs = subscriptionDataStore.getSubscriptions().first()
                 val session = SessionJson(
-                    version = 1,
-                    auth = AuthBlock(
-                        accessToken = tokenDataStore.getAccessToken(),
-                        refreshToken = tokenDataStore.getRefreshToken(),
-                        tokenType = tokenDataStore.getTokenType(),
-                        expiresAt = tokenDataStore.getExpiresAt()?.toDouble()
+                    version = 2,
+                    auth = SessionAuth(
+                        userId = tokenDataStore.getUserId(),
+                        userName = accountManager.getActiveAccount()?.email,
+                        deviceGuid = tokenDataStore.getDeviceGuid()
                     ),
                     deviceUid = try { tokenDataStore.getDeviceUid() } catch (_: Exception) { null },
                     subscriptions = subs.map { s ->
