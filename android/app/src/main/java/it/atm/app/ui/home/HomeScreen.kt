@@ -96,6 +96,7 @@ fun HomeScreen(
     var showAddAccountSheet by remember { mutableStateOf(false) }
     val addAccountReady by viewModel.addAccountReady.collectAsState()
     var showAccountSwitcher by remember { mutableStateOf(false) }
+    var showTransferConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(addAccountReady) {
         if (addAccountReady) showAddAccountSheet = true
@@ -168,7 +169,7 @@ fun HomeScreen(
             floatingActionButton = {
                 when (selectedTab) {
                     0 -> ExtendedFloatingActionButton(
-                        onClick = { if (!isOffline) viewModel.transferSubscriptions() },
+                        onClick = { if (!isOffline) showTransferConfirm = true },
                         icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                         text = { Text("Add Subscription") },
                         shape = MaterialTheme.shapes.extraLarge,
@@ -370,6 +371,37 @@ fun HomeScreen(
                     },
                     enabled = !addAccountUiState.isLoading
                 ) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showTransferConfirm) {
+        AlertDialog(
+            onDismissRequest = { showTransferConfirm = false },
+            title = {
+                Text(
+                    text = "Move subscription to this phone?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    "Your digital pass is bound to one device. Continuing moves it off any other " +
+                        "phone using this account, and that phone will stop showing the pass.\n\n" +
+                        "If you share the pass, import the session exported from the phone that " +
+                        "already has it instead."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showTransferConfirm = false
+                        viewModel.transferSubscriptions()
+                    }
+                ) { Text("Move here") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTransferConfirm = false }) { Text("Cancel") }
             }
         )
     }
