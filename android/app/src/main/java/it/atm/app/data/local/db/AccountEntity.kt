@@ -9,10 +9,14 @@ data class AccountEntity(
     val name: String = "",
     val surname: String = "",
     val email: String = "",
+    /** New app.atm.it identity. Replaces the old OIDC access token. */
+    val userId: String? = null,
+    // Legacy OIDC fields kept so existing databases migrate without data loss.
     val accessToken: String? = null,
     val refreshToken: String? = null,
     val tokenType: String = "Bearer",
     val expiresAt: Long = 0L,
+    /** AEP VTS device UID (16 hex chars), used by the SOAP/VTS flow. */
     val deviceUid: String = "",
     val confirmedEmail: Boolean = false,
     val phone: String = "",

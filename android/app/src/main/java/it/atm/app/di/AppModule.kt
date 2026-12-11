@@ -10,7 +10,6 @@ import dagger.hilt.components.SingletonComponent
 import it.atm.app.BuildConfig
 import it.atm.app.auth.AuthConstants
 import it.atm.app.data.repository.AuthRepositoryImpl
-import it.atm.app.auth.TokenAuthenticator
 import it.atm.app.data.local.TokenDataStore
 import it.atm.app.data.repository.SubscriptionRepositoryImpl
 import it.atm.app.data.repository.TicketRepositoryImpl
@@ -41,18 +40,21 @@ object AppModule {
 
     @Provides @Singleton
     fun provideOkHttpClient(
-        tokenDataStore: TokenDataStore,
-        authRepository: dagger.Lazy<AuthRepository>
+        tokenDataStore: TokenDataStore
     ): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
-            .authenticator(TokenAuthenticator(tokenDataStore) { authRepository.get() })
         if (BuildConfig.DEBUG) {
             builder.addInterceptor(
                 okhttp3.logging.HttpLoggingInterceptor { message ->
-                    AppLogger.d("HTTP", message)
+                    // Never write credentials to logcat.
+                    val redacted = message.replace(
+                        Regex("\"password\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*\""),
+                        "\"password\":\"<redacted>\""
+                    )
+                    AppLogger.d("HTTP", redacted)
                 }.apply {
                     level = okhttp3.logging.HttpLoggingInterceptor.Level.BODY
                 }

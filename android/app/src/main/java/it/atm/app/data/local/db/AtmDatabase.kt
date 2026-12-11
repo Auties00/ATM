@@ -5,7 +5,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [AccountEntity::class, SubscriptionEntity::class, TicketEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class AtmDatabase : RoomDatabase() {

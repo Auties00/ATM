@@ -1,5 +1,7 @@
 package it.atm.app.data.local
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import it.atm.app.auth.AccountManager
 import it.atm.app.util.AppLogger
 import kotlinx.coroutines.sync.Mutex
@@ -10,47 +12,42 @@ import javax.inject.Singleton
 
 @Singleton
 class TokenDataStore @Inject constructor(
+    @ApplicationContext context: Context,
     private val accountManager: AccountManager
 ) {
-    private var onboardingCompleteOverride: Boolean? = null
+    private val prefs = context.getSharedPreferences("atm_device", Context.MODE_PRIVATE)
 
-    suspend fun setOnboardingComplete() {
-        onboardingCompleteOverride = true
-        accountManager.updateActiveAccount { it.copy(onboardingComplete = true) }
+    // ---------------------------------------------------------------- session
+
+    /** The app.atm.it user id. This is the whole "session" in the new API. */
+    fun getUserId(): String? = accountManager.getActiveAccount()?.userId
+
+    suspend fun saveUserId(userId: String) {
+        AppLogger.d("DATA", "Saving userId")
+        accountManager.updateActiveAccount { it.copy(userId = userId) }
     }
 
-    fun isOnboardingComplete(): Boolean {
-        return onboardingCompleteOverride
-            ?: (accountManager.getActiveAccount()?.onboardingComplete ?: false)
+    /**
+     * Install-level device GUID, sent as `datadog-device-guid` and used as
+     * `deviceGuid` by the new REST services. Generated once per install.
+     */
+    fun getDeviceGuid(): String {
+        val existing = prefs.getString(KEY_DEVICE_GUID, null)
+        if (!existing.isNullOrBlank()) return existing
+        val generated = UUID.randomUUID().toString().uppercase()
+        prefs.edit().putString(KEY_DEVICE_GUID, generated).apply()
+        return generated
     }
 
-    suspend fun saveTokens(
-        accessToken: String,
-        refreshToken: String?,
-        tokenType: String,
-        expiresAt: Long
-    ) {
-        AppLogger.d("DATA","Saving tokens")
-        accountManager.updateActiveAccount {
-            it.copy(
-                accessToken = accessToken,
-                refreshToken = refreshToken ?: it.refreshToken,
-                tokenType = tokenType,
-                expiresAt = expiresAt
-            )
-        }
+    fun saveDeviceGuid(guid: String) {
+        if (guid.isNotBlank()) prefs.edit().putString(KEY_DEVICE_GUID, guid).apply()
     }
 
-    fun getAccessToken(): String? = accountManager.getActiveAccount()?.accessToken
-
-    fun getRefreshToken(): String? = accountManager.getActiveAccount()?.refreshToken
-
-    fun getTokenType(): String? = accountManager.getActiveAccount()?.tokenType
-
-    fun getExpiresAt(): Long? = accountManager.getActiveAccount()?.expiresAt
+    // ------------------------------------------------------ AEP/VTS device UID
 
     private val deviceUidMutex = Mutex()
 
+    /** 16 hex chars, used by the AEP VTS SOAP protocol. */
     suspend fun getDeviceUid(): String = deviceUidMutex.withLock {
         val account = accountManager.getActiveAccount()
         val existing = account?.deviceUid?.takeIf { it.isNotBlank() }
@@ -66,12 +63,17 @@ class TokenDataStore @Inject constructor(
         accountManager.updateActiveAccount { it.copy(deviceUid = uid) }
     }
 
+    // --------------------------------------------------------------- teardown
+
     suspend fun clearAll() {
-        AppLogger.d("DATA","Clearing all tokens")
+        AppLogger.d("DATA", "Clearing session")
         val activeId = accountManager.activeAccountId.value
         if (activeId != null) {
             accountManager.removeAccount(activeId)
         }
-        onboardingCompleteOverride = null
+    }
+
+    private companion object {
+        const val KEY_DEVICE_GUID = "device_guid"
     }
 }

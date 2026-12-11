@@ -1,11 +1,8 @@
 package it.atm.app.data.repository
 
-import android.content.Context
-import androidx.core.net.toUri
-import dagger.hilt.android.qualifiers.ApplicationContext
 import it.atm.app.auth.AccountManager
-import it.atm.app.auth.AuthConstants
 import it.atm.app.data.local.TokenDataStore
+import it.atm.app.data.remote.rest.AtmRestClient
 import it.atm.app.domain.model.AuthStatus
 import it.atm.app.domain.repository.AuthRepository
 import it.atm.app.util.AppLogger
@@ -14,164 +11,79 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import net.openid.appauth.AuthorizationRequest
-import net.openid.appauth.AuthorizationResponse
-import net.openid.appauth.AuthorizationService
-import net.openid.appauth.AuthorizationServiceConfiguration
-import net.openid.appauth.ResponseTypeValues
-import net.openid.appauth.TokenRequest
-import java.security.SecureRandom
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import kotlin.coroutines.suspendCoroutine
 
 @Singleton
 class AuthRepositoryImpl @Inject constructor(
-    @ApplicationContext private val context: Context,
     private val tokenDataStore: TokenDataStore,
-    private val accountManager: AccountManager
+    private val accountManager: AccountManager,
+    private val restClient: AtmRestClient
 ) : AuthRepository {
 
     private val _authStatus = MutableStateFlow<AuthStatus>(AuthStatus.Idle)
     override val authStatus: StateFlow<AuthStatus> = _authStatus.asStateFlow()
 
-    private var serviceConfig: AuthorizationServiceConfiguration? = null
-
-    private suspend fun discoverConfiguration(): AuthorizationServiceConfiguration =
+    override suspend fun login(userName: String, password: String): Result<Unit> =
         withContext(Dispatchers.IO) {
-            serviceConfig?.let { return@withContext it }
-            AppLogger.d("AUTH", "Discovering OIDC configuration")
-            val issuerUri = AuthConstants.AUTH_ISSUER.toUri()
-            val config = suspendCoroutine { cont ->
-                AuthorizationServiceConfiguration.fetchFromIssuer(issuerUri) { config, ex ->
-                    if (config != null) cont.resume(config)
-                    else cont.resumeWithException(
-                        ex ?: RuntimeException("Failed to fetch OIDC configuration")
-                    )
-                }
-            }
-            serviceConfig = config
-            config
-        }
-
-    override suspend fun buildAuthRequest(): AuthorizationRequest {
-        val config = discoverConfiguration()
-        val nonce = generateNonce()
-        AppLogger.d("AUTH","Building auth request")
-        return AuthorizationRequest.Builder(
-            config,
-            AuthConstants.CLIENT_ID,
-            ResponseTypeValues.CODE,
-            AuthConstants.REDIRECT_URI.toUri()
-        )
-            .setScope(AuthConstants.SCOPE)
-            .setNonce(nonce)
-            .setPrompt("login")
-            .setUiLocales("en")
-            .build()
-    }
-
-    override suspend fun exchangeCode(authResponse: AuthorizationResponse) {
-        withContext(Dispatchers.IO) {
-            AppLogger.d("AUTH", "Exchanging authorization code")
-            val authService = AuthorizationService(context)
-            try {
-                val tokenRequest = authResponse.createTokenExchangeRequest()
-                val tokenResponse = suspendCoroutine { cont ->
-                    authService.performTokenRequest(tokenRequest) { response, ex ->
-                        if (response != null) cont.resume(response)
-                        else cont.resumeWithException(
-                            ex ?: RuntimeException("Token exchange failed")
-                        )
+            AppLogger.d("AUTH", "Signing in with app.atm.it")
+            val deviceGuid = tokenDataStore.getDeviceGuid()
+            restClient.signIn(userName.trim(), password, deviceGuid).fold(
+                onSuccess = { response ->
+                    val userId = response.userId
+                    val resultCode = response.resultCode.orEmpty()
+                    if (resultCode == "0" && !userId.isNullOrBlank()) {
+                        tokenDataStore.saveUserId(userId)
+                        _authStatus.value = AuthStatus.Authenticated(userId)
+                        AppLogger.d("AUTH", "Signin successful userId=%s", userId)
+                        Result.success(Unit)
+                    } else {
+                        val message = loginErrorMessage(resultCode)
+                        AppLogger.w("AUTH", "Signin rejected: %s", message)
+                        _authStatus.value = AuthStatus.Error(message)
+                        Result.failure(RuntimeException(message))
                     }
+                },
+                onFailure = { e ->
+                    val message = e.message ?: "Login failed"
+                    _authStatus.value = AuthStatus.Error(message)
+                    Result.failure(e)
                 }
-                val accessToken = tokenResponse.accessToken
-                    ?: throw RuntimeException("No access token in response")
-                val refreshToken = tokenResponse.refreshToken
-                val tokenType = tokenResponse.tokenType ?: "Bearer"
-                val expiresAt = tokenResponse.accessTokenExpirationTime
-                    ?: (System.currentTimeMillis() + 3_600_000L)
-
-                if (accountManager.getActiveAccount() == null) {
-                    accountManager.createPendingAccount()
-                }
-
-                tokenDataStore.saveTokens(
-                    accessToken = accessToken,
-                    refreshToken = refreshToken,
-                    tokenType = tokenType,
-                    expiresAt = expiresAt
-                )
-                AppLogger.d("AUTH", "Token exchange successful")
-                _authStatus.value = AuthStatus.Authenticated(accessToken)
-            } finally {
-                authService.dispose()
-            }
+            )
         }
-    }
-
-    override suspend fun refreshAccessToken() {
-        withContext(Dispatchers.IO) {
-            AppLogger.d("AUTH", "Refreshing access token")
-            val refreshToken = tokenDataStore.getRefreshToken()
-                ?: throw RuntimeException("No refresh token available")
-            val config = discoverConfiguration()
-            val authService = AuthorizationService(context)
-            try {
-                val tokenRequest = TokenRequest.Builder(config, AuthConstants.CLIENT_ID)
-                    .setGrantType("refresh_token")
-                    .setRefreshToken(refreshToken)
-                    .build()
-                val tokenResponse = suspendCoroutine { cont ->
-                    authService.performTokenRequest(tokenRequest) { response, ex ->
-                        if (response != null) cont.resume(response)
-                        else cont.resumeWithException(
-                            ex ?: RuntimeException("Token refresh failed")
-                        )
-                    }
-                }
-                val accessToken = tokenResponse.accessToken
-                    ?: throw RuntimeException("No access token in refresh response")
-                val newRefreshToken = tokenResponse.refreshToken ?: refreshToken
-                val tokenType = tokenResponse.tokenType ?: "Bearer"
-                val expiresAt = tokenResponse.accessTokenExpirationTime
-                    ?: (System.currentTimeMillis() + 3_600_000L)
-
-                tokenDataStore.saveTokens(
-                    accessToken = accessToken,
-                    refreshToken = newRefreshToken,
-                    tokenType = tokenType,
-                    expiresAt = expiresAt
-                )
-                AppLogger.d("AUTH", "Token refresh successful")
-                _authStatus.value = AuthStatus.Authenticated(accessToken)
-            } catch (e: Exception) {
-                AppLogger.w("AUTH", "Token refresh failed: %s", e.message)
-                _authStatus.value = AuthStatus.NeedsLogin
-                throw e
-            } finally {
-                authService.dispose()
-            }
-        }
-    }
 
     override suspend fun checkAuthState() {
-        val accessToken = tokenDataStore.getAccessToken()
-        if (accessToken == null) {
-            _authStatus.value = AuthStatus.NeedsLogin
-            return
-        }
-        val expiresAt = tokenDataStore.getExpiresAt()
-        if (expiresAt != null && expiresAt < System.currentTimeMillis()) {
-            try {
-                refreshAccessToken()
-            } catch (_: Exception) {
+        withContext(Dispatchers.IO) {
+            val userId = tokenDataStore.getUserId()
+            val account = accountManager.getActiveAccount()
+            if (userId.isNullOrBlank() || account == null) {
                 _authStatus.value = AuthStatus.NeedsLogin
+                return@withContext
             }
-        } else {
-            _authStatus.value = AuthStatus.Authenticated(accessToken)
+            if (account.email.isBlank()) {
+                // Session import before the profile is known: nothing to validate.
+                _authStatus.value = AuthStatus.Authenticated(userId)
+                return@withContext
+            }
+
+            val result = restClient.isValid(account.email, userId, tokenDataStore.getDeviceGuid())
+            _authStatus.value = when {
+                result.getOrNull() == true -> AuthStatus.Authenticated(userId)
+                result.isSuccess -> {
+                    // The server explicitly says the account is no longer valid.
+                    AppLogger.w("AUTH", "Session rejected by isValid")
+                    AuthStatus.NeedsLogin
+                }
+                else -> {
+                    // Offline/transient failure: keep the usable offline session.
+                    AppLogger.w(
+                        "AUTH",
+                        "Session validation unavailable: %s",
+                        result.exceptionOrNull()?.message
+                    )
+                    AuthStatus.Authenticated(userId)
+                }
+            }
         }
     }
 
@@ -180,15 +92,18 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     override suspend fun logout() {
-        AppLogger.d("AUTH","Logging out")
+        AppLogger.d("AUTH", "Logging out")
         _authStatus.value = AuthStatus.NeedsLogin
         tokenDataStore.clearAll()
     }
 
-    private fun generateNonce(): String {
-        val bytes = ByteArray(16)
-        SecureRandom().nextBytes(bytes)
-        @OptIn(ExperimentalStdlibApi::class)
-        return bytes.toHexString()
+    private fun loginErrorMessage(resultCode: String): String = when (resultCode) {
+        "1" -> "Invalid email or password. Check the details you entered and try again."
+        "2" -> "This account was not found."
+        "3" -> "This account is blocked."
+        "4" -> "This account is not approved yet."
+        "5" -> "This account is blacklisted."
+        "" -> "Login failed: the server returned no result code."
+        else -> "Login failed (code $resultCode)."
     }
 }

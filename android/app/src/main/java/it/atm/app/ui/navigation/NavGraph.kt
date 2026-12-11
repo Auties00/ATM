@@ -20,8 +20,6 @@ import it.atm.app.ui.home.HomeScreen
 import it.atm.app.ui.home.HomeViewModel
 import it.atm.app.ui.login.LoginScreen
 import it.atm.app.ui.login.LoginViewModel
-import it.atm.app.ui.onboarding.OnboardingScreen
-import it.atm.app.ui.onboarding.OnboardingViewModel
 import it.atm.app.util.ConnectivityObserver
 @Composable
 fun NavGraph(
@@ -33,13 +31,10 @@ fun NavGraph(
     val isOnline by connectivityObserver.isOnline.collectAsState(initial = true)
 
     LaunchedEffect(Unit) {
-        val hasToken = tokenDataStore.getAccessToken() != null
-        val onboardingDone = tokenDataStore.isOnboardingComplete()
-        startDestination = when {
-            !hasToken -> Screen.Login.route
-            !onboardingDone -> Screen.Onboarding.route
-            else -> Screen.Home.route
-        }
+        val hasToken = tokenDataStore.getUserId() != null
+        // The old subscription-migration onboarding is retired with the OIDC backend;
+        // it stays reachable from the Subscriptions tab for now.
+        startDestination = if (hasToken) Screen.Home.route else Screen.Login.route
     }
 
     val dest = startDestination ?: return
@@ -57,20 +52,8 @@ fun NavGraph(
                 LoginScreen(
                     viewModel = viewModel,
                     onLoginSuccess = {
-                        navController.navigate(Screen.Onboarding.route) {
-                            popUpTo(Screen.Login.route) { inclusive = true }
-                        }
-                    }
-                )
-            }
-
-            composable(Screen.Onboarding.route) {
-                val viewModel: OnboardingViewModel = hiltViewModel()
-                OnboardingScreen(
-                    viewModel = viewModel,
-                    onComplete = {
                         navController.navigate(Screen.Home.route) {
-                            popUpTo(Screen.Onboarding.route) { inclusive = true }
+                            popUpTo(Screen.Login.route) { inclusive = true }
                         }
                     }
                 )
@@ -81,9 +64,6 @@ fun NavGraph(
                 HomeScreen(
                     viewModel = viewModel,
                     isOffline = !isOnline,
-                    onImportFromDevice = {
-                        navController.navigate(Screen.Onboarding.route)
-                    },
                     onLogout = {
                         navController.navigate(Screen.Login.route) {
                             popUpTo(Screen.Home.route) { inclusive = true }

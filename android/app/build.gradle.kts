@@ -15,10 +15,8 @@ android {
         applicationId = "it.atm.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
-
-        manifestPlaceholders["appAuthRedirectScheme"] = "it.atm.appmobile.auth"
+        versionCode = 4
+        versionName = "2.0.0"
 
         ksp {
             arg("room.schemaLocation", "$projectDir/schemas")
@@ -63,8 +61,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.navigation:navigation-compose:2.8.5")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
-
-    implementation("net.openid:appauth:0.11.1")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     debugImplementation("com.squareup.okhttp3:logging-interceptor:4.12.0")

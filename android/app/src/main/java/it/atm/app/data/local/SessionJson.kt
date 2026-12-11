@@ -1,17 +1,16 @@
 package it.atm.app.data.local
 
-import it.atm.app.data.local.db.AccountEntity
-import it.atm.app.data.local.db.SubscriptionEntity
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
-data class AuthBlock(
-    @SerialName("access_token") val accessToken: String? = null,
-    @SerialName("refresh_token") val refreshToken: String? = null,
-    @SerialName("token_type") val tokenType: String? = null,
-    @SerialName("expires_at") val expiresAt: Double? = null
+data class SessionAuth(
+    @SerialName("user_id") val userId: String? = null,
+    @SerialName("user_name") val userName: String? = null,
+    @SerialName("device_guid") val deviceGuid: String? = null,
+    /** Only parsed so old OIDC session files produce a helpful error. */
+    @SerialName("access_token") val legacyAccessToken: String? = null
 )
 
 @Serializable
@@ -35,8 +34,8 @@ data class SessionSubscription(
 
 @Serializable
 data class SessionJson(
-    @SerialName("version") val version: Int = 1,
-    @SerialName("auth") val auth: AuthBlock? = null,
+    @SerialName("version") val version: Int = 2,
+    @SerialName("auth") val auth: SessionAuth? = null,
     @SerialName("device_uid") val deviceUid: String? = null,
     @SerialName("subscriptions") val subscriptions: List<SessionSubscription> = emptyList(),
     @SerialName("last_sync") val lastSync: String? = null

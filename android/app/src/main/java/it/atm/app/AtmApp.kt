@@ -31,11 +31,20 @@ class AtmApp : Application(), ImageLoaderFactory {
             .okHttpClient {
                 httpClient.newBuilder()
                     .addInterceptor { chain ->
-                        val token = runBlocking { tokenDataStore.getAccessToken() }
-                        val builder = chain.request().newBuilder()
-                        if (token != null) {
-                            builder.addHeader("Authorization", "Bearer $token")
-                            builder.addHeader("client", "${AuthConstants.CLIENT_ID};${AuthConstants.APP_VERSION}")
+                        val request = chain.request()
+                        val host = request.url.host
+                        val isAtmHost = host == "atm.it" || host.endsWith(".atm.it")
+                        // These are API credentials: never send them to arbitrary
+                        // image hosts (profile image URLs can point anywhere).
+                        if (!isAtmHost) {
+                            return@addInterceptor chain.proceed(request)
+                        }
+                        val userId = tokenDataStore.getUserId()
+                        val builder = request.newBuilder()
+                        builder.addHeader("ocp-apim-subscription-key", AuthConstants.APIM_KEY)
+                        builder.addHeader("datadog-device-guid", tokenDataStore.getDeviceGuid())
+                        if (userId != null) {
+                            builder.addHeader("datadog-userid", userId)
                             builder.addHeader("Cache-Control", "no-cache, no-store")
                         }
                         chain.proceed(builder.build())
