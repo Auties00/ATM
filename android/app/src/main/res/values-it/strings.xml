@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Digital pass -->
+    <string name="pass_title">Tessera digitale</string>
+    <string name="pass_back">Indietro</string>
+    <string name="pass_tab_contactless">Contactless</string>
+    <string name="pass_tab_qr">QR code</string>
+    <string name="pass_ready">Pronta per convalidare</string>
+    <string name="pass_nfc_off_title">Modalità contactless non attiva per la convalida</string>
+    <string name="pass_nfc_off_body">Per convalidare, verifica che l\'NFC del telefono sia attivo.</string>
+    <string name="pass_use_qr">In alternativa, utilizza il QR code.</string>
+    <string name="pass_not_activated_body">Non è stato possibile attivare la tessera per il contactless. Connettiti a internet e riaprila.</string>
+    <string name="pass_unsupported_body">Questo telefono non supporta la convalida contactless.</string>
+    <string name="pass_contactless_help_title">Come convalidare contactless</string>
+    <string name="pass_contactless_help_body">Avvicina il telefono ai lettori contactless con l\'app in primo piano.</string>
+    <string name="pass_qr_help_title">Come usare i lettori QR</string>
+    <string name="pass_qr_help_body">Avvicina il telefono con l\'app aperta sulla pagina del codice QR. Tienilo ad almeno 5 centimetri di distanza. In caso di controllo, mostra il codice QR.</string>
+    <string name="pass_last_subscription">Ultimo abbonamento</string>
+    <string name="pass_card_label">TESSERA DIGITALE</string>
+    <string name="pass_valid">Abbonamento valido</string>
+    <string name="pass_valid_from">Abbonamento valido dal %s</string>
+    <string name="pass_expired">Abbonamento scaduto</string>
+    <string name="pass_details">Vai al dettaglio</string>
+    <string name="pass_detail_subscription">Abbonamento</string>
+    <string name="pass_detail_holder">Titolare</string>
+    <string name="pass_detail_card_number">Numero tessera</string>
+    <string name="pass_detail_validity">Validità</string>
+    <string name="pass_current_subscription">Abbonamento in corso</string>
+    <string name="pass_next_subscription">Prossimo abbonamento</string>
+    <string name="pass_subscription_label">ABBONAMENTO</string>
+    <string name="pass_validity">Valido dal **%1$s** al **%2$s**</string>
+    <string name="pass_qr_regeneration">Rigenera il codice tra **%d** secondi</string>
+    <string name="pass_qr_enlarge">Ingrandisci il codice QR</string>
+    <string name="pass_reader_done">Lettura completata</string>
+</resources>

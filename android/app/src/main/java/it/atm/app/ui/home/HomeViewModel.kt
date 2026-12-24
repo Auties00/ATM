@@ -5,7 +5,11 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import it.atm.app.data.local.ArtworkFile
+import it.atm.app.data.local.ArtworkImportException
+import it.atm.app.data.local.PassArtworkStore
 import it.atm.app.data.local.ProfileDataStore
+import it.atm.app.data.local.SettingsStore
 import it.atm.app.data.local.SessionJson
 import it.atm.app.data.local.SessionAuth
 import it.atm.app.data.local.SessionSubscription
@@ -29,6 +33,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import it.atm.app.util.AppLogger
+import java.io.IOException
+import java.util.zip.ZipException
 import javax.inject.Inject
 
 @HiltViewModel
@@ -40,8 +46,49 @@ class HomeViewModel @Inject constructor(
     private val subscriptionDataStore: SubscriptionDataStore,
     private val accountManager: AccountManager,
     private val restClient: AtmRestClient,
-    private val profileDataStore: ProfileDataStore
+    private val profileDataStore: ProfileDataStore,
+    private val settingsStore: SettingsStore,
+    private val artworkStore: PassArtworkStore
 ) : ViewModel() {
+
+    val openPassOnNfc: StateFlow<Boolean> = settingsStore.openPassOnNfc
+    fun setOpenPassOnNfc(enabled: Boolean) = settingsStore.setOpenPassOnNfc(enabled)
+
+    val artwork = artworkStore.artwork
+
+    private val _isImportingArtwork = MutableStateFlow(false)
+    val isImportingArtwork: StateFlow<Boolean> = _isImportingArtwork.asStateFlow()
+
+    fun importArtwork(uri: Uri) {
+        if (_isImportingArtwork.value) return
+        _isImportingArtwork.value = true
+        viewModelScope.launch {
+            _snackbar.value = try {
+                val count = artworkStore.import(uri)
+                val total = ArtworkFile.entries.size
+                when (count) {
+                    0 -> SnackbarMessage("No official artwork found in that file")
+                    total -> SnackbarMessage("Official artwork imported", isError = false)
+                    else -> SnackbarMessage("Imported $count of $total artwork files", isError = false)
+                }
+            } catch (e: ZipException) {
+                SnackbarMessage("That file is not an APK or a zip")
+            } catch (e: ArtworkImportException) {
+                SnackbarMessage(e.message.orEmpty())
+            } catch (e: IOException) {
+                AppLogger.e("Artwork", "Import failed: %s", e)
+                SnackbarMessage("Could not import the artwork. Check the free space on your phone")
+            } catch (e: SecurityException) {
+                SnackbarMessage("Could not open the selected file")
+            } finally {
+                _isImportingArtwork.value = false
+            }
+        }
+    }
+
+    fun removeArtwork() {
+        viewModelScope.launch { artworkStore.remove() }
+    }
 
     val accounts = accountManager.accounts
     val activeAccountId = accountManager.activeAccountId

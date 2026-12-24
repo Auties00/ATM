@@ -53,4 +53,37 @@
     <string name="qr_notification_title">ATM Milano QR active</string>
     <string name="qr_notification_text">Your subscription QR code is being refreshed.</string>
     <string name="qr_notification_stop">Stop</string>
+
+    <!-- Digital pass -->
+    <string name="pass_title">Digital card</string>
+    <string name="pass_back">Back</string>
+    <string name="pass_tab_contactless">Contactless</string>
+    <string name="pass_tab_qr">QR code</string>
+    <string name="pass_ready">Ready for validation</string>
+    <string name="pass_nfc_off_title">Contactless validation unavailable</string>
+    <string name="pass_nfc_off_body">To validate, make sure NFC is enabled on your phone.</string>
+    <string name="pass_use_qr">Alternatively, use the QR code.</string>
+    <string name="pass_not_activated_body">This pass could not be activated for contactless. Go online and open it again.</string>
+    <string name="pass_unsupported_body">This phone does not support contactless validation.</string>
+    <string name="pass_contactless_help_title">How to validate using contactless</string>
+    <string name="pass_contactless_help_body">Hold your phone close to the contactless readers with the app in the foreground.</string>
+    <string name="pass_qr_help_title">How to use QR readers</string>
+    <string name="pass_qr_help_body">Hold your phone near the reader with the QR code displayed in the app. Keep it at least 5 centimetres away. If asked by a ticket inspector, show your QR code.</string>
+    <string name="pass_last_subscription">Last travel pass</string>
+    <string name="pass_card_label">DIGITAL CARD</string>
+    <string name="pass_valid">Valid travel pass</string>
+    <string name="pass_valid_from">Travel pass valid from %s</string>
+    <string name="pass_expired">Travel pass expired</string>
+    <string name="pass_details">View details</string>
+    <string name="pass_detail_subscription">Travel pass</string>
+    <string name="pass_detail_holder">Holder</string>
+    <string name="pass_detail_card_number">Card number</string>
+    <string name="pass_detail_validity">Validity</string>
+    <string name="pass_current_subscription">Current travel pass</string>
+    <string name="pass_next_subscription">Next travel pass</string>
+    <string name="pass_subscription_label">TRAVEL PASS</string>
+    <string name="pass_validity">Valid from **%1$s** to **%2$s**</string>
+    <string name="pass_qr_regeneration">Regenerate code in **%d** seconds</string>
+    <string name="pass_qr_enlarge">Enlarge the QR code</string>
+    <string name="pass_reader_done">Reader finished</string>
 </resources>
