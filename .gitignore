@@ -10,3 +10,13 @@ android/.kotlin
 android/build
 android/app/build
 analysis/
+
+# Release signing material
+keystore.properties
+*.jks
+*.keystore
+ATMreleaseKeystore
+
+# IDE and locally generated release artifacts
+.idea/
+android/app/release/
