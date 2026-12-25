@@ -5,6 +5,9 @@ import android.util.Base64
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import it.atm.app.data.local.PassArtwork
+import it.atm.app.data.local.PassArtworkStore
+import it.atm.app.data.local.ProfileDataStore
 import it.atm.app.data.local.SubscriptionDataStore
 import it.atm.app.data.local.db.SubscriptionEntity
 import it.atm.app.data.remote.vts.VtsSoapClient
@@ -12,7 +15,7 @@ import it.atm.app.qr.BarcodeEncoder
 import it.atm.app.qr.QrPayloadBuilder
 import it.atm.app.auth.AccountManager
 import it.atm.app.qr.QrConstants
-import it.atm.app.util.DateFormatter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,17 +30,26 @@ import javax.inject.Inject
 class QrCodeViewModel @Inject constructor(
     private val subscriptionDataStore: SubscriptionDataStore,
     private val vtsSoapClient: VtsSoapClient,
-    private val accountManager: AccountManager
+    private val accountManager: AccountManager,
+    private val profileDataStore: ProfileDataStore,
+    private val artworkStore: PassArtworkStore
 ) : ViewModel() {
+
+    val artwork: StateFlow<PassArtwork>
+        get() = artworkStore.artwork
 
     private val _qrBitmap = MutableStateFlow<Bitmap?>(null)
     val qrBitmap: StateFlow<Bitmap?> = _qrBitmap.asStateFlow()
 
-    private val _title = MutableStateFlow("")
-    val title: StateFlow<String> = _title.asStateFlow()
+    private val _pass = MutableStateFlow<PassInfo?>(null)
+    val pass: StateFlow<PassInfo?> = _pass.asStateFlow()
 
-    private val _validUntil = MutableStateFlow("")
-    val validUntil: StateFlow<String> = _validUntil.asStateFlow()
+    /** True once the HCE service would answer a reader with this subscription. */
+    private val _isServingNfc = MutableStateFlow(false)
+    val isServingNfc: StateFlow<Boolean> = _isServingNfc.asStateFlow()
+
+    private val _isPreparing = MutableStateFlow(true)
+    val isPreparing: StateFlow<Boolean> = _isPreparing.asStateFlow()
 
     private val _secondsRemaining = MutableStateFlow(25)
     val secondsRemaining: StateFlow<Int> = _secondsRemaining.asStateFlow()
@@ -58,17 +70,20 @@ class QrCodeViewModel @Inject constructor(
         ticketData = null
         _qrBitmap.value = null
         _error.value = null
+        _isServingNfc.value = false
+        _isPreparing.value = true
 
         syncJob = viewModelScope.launch {
             val subscriptions = subscriptionDataStore.getSubscriptions().first()
             if (index in subscriptions.indices) {
                 val subscription = subscriptions[index]
-                _title.value = subscription.title.ifBlank { "Subscription" }
-                _validUntil.value = formatValidity(subscription)
+                _pass.value = subscription.toPassInfo()
+                _isServingNfc.value = isServing(subscription.cachedDataOutBin, index)
                 forceSyncAndShow(subscription, index)
             } else {
                 _error.value = "Subscription not found"
             }
+            _isPreparing.value = false
         }
     }
 
@@ -136,11 +151,14 @@ class QrCodeViewModel @Inject constructor(
             } finally {
                 vtsSoapClient.closeSession(sessionId)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLogger.w("QR","VTS sync/activation failed: %s", e.message)
         }
 
         ticketData = tokenData
+        _isServingNfc.value = isServing(dataB64, index)
         startQrLoop()
     }
 
@@ -173,15 +191,19 @@ class QrCodeViewModel @Inject constructor(
         }
     }
 
-    private fun formatValidity(subscription: SubscriptionEntity): String {
-        return buildString {
-            if (subscription.startValidity.isNotBlank()) {
-                append("Valid: ${DateFormatter.formatDate(subscription.startValidity)}")
-            }
-            if (subscription.endValidity.isNotBlank()) {
-                append(" - ${DateFormatter.formatDate(subscription.endValidity)}")
-            }
-        }
+    private fun isServing(dataB64: String?, index: Int): Boolean =
+        !dataB64.isNullOrBlank() && subscriptionDataStore.getActiveNfcSubscriptionIndex() == index
+
+    private fun SubscriptionEntity.toPassInfo(): PassInfo {
+        val profile = profileDataStore.getCachedProfile()
+        return PassInfo(
+            title = title.ifBlank { "Subscription" },
+            holder = name.ifBlank { profile.displayName },
+            cardNumber = cardNumber,
+            startDate = parsePassDate(startValidity),
+            endDate = parsePassDate(endValidity),
+            photoUrl = profile.profileImageUrl
+        )
     }
 
     override fun onCleared() {
