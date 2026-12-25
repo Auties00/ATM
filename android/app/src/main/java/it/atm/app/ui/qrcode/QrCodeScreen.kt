@@ -2,6 +2,7 @@ package it.atm.app.ui.qrcode
 
 import android.app.Activity
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -9,6 +10,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.nfc.NfcAdapter
+import android.nfc.cardemulation.CardEmulation
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
@@ -193,15 +195,18 @@ fun SubscriptionPage(
     val isServingNfc by viewModel.isServingNfc.collectAsState()
     val isPreparing by viewModel.isPreparing.collectAsState()
     val secondsRemaining by viewModel.secondsRemaining.collectAsState()
-    var tab by rememberSaveable { mutableStateOf(viewModel.defaultTab) }
+    var tab by rememberSaveable { mutableStateOf(PassTab.QR_CODE) }
 
     val context = LocalContext.current
     val isHceSupported = remember(context) {
         context.packageManager.hasSystemFeature(PackageManager.FEATURE_NFC_HOST_CARD_EMULATION)
     }
 
+    val isNfcEnabled = rememberNfcEnabled()
+
     BackHandler(onBack = onDismiss)
     KeepScreenOn()
+    if (isHceSupported && isNfcEnabled) PreferredNfcService()
     if (tab == PassTab.QR_CODE) FullBrightness()
 
     CompositionLocalProvider(LocalPassArtwork provides artwork) {
@@ -211,7 +216,7 @@ fun SubscriptionPage(
             onTabChange = { tab = it },
             contactless = contactlessStatus(
                 isSupported = isHceSupported,
-                isNfcEnabled = rememberNfcEnabled(),
+                isNfcEnabled = isNfcEnabled,
                 isServingPass = isServingNfc,
                 isPreparing = isPreparing
             ),
@@ -243,6 +248,23 @@ private fun FullBrightness() {
         onDispose {
             window?.attributes = window?.attributes?.apply { screenBrightness = original }
         }
+    }
+}
+
+/**
+ * Sends readers to this app while the pass is open, on either tab. The official app registers the
+ * same AID, so with both installed Android could otherwise pick that one or ask the user.
+ */
+@Composable
+private fun PreferredNfcService() {
+    val activity = LocalContext.current as? Activity ?: return
+    LifecycleResumeEffect(activity) {
+        val cardEmulation = NfcAdapter.getDefaultAdapter(activity)?.let(CardEmulation::getInstance)
+        cardEmulation?.setPreferredService(
+            activity,
+            ComponentName(activity, NfcHostApduService::class.java)
+        )
+        onPauseOrDispose { cardEmulation?.unsetPreferredService(activity) }
     }
 }
 

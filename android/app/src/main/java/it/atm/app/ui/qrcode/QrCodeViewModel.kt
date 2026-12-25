@@ -8,7 +8,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import it.atm.app.data.local.PassArtwork
 import it.atm.app.data.local.PassArtworkStore
 import it.atm.app.data.local.ProfileDataStore
-import it.atm.app.data.local.SettingsStore
 import it.atm.app.data.local.SubscriptionDataStore
 import it.atm.app.data.local.db.SubscriptionEntity
 import it.atm.app.data.remote.vts.VtsSoapClient
@@ -33,13 +32,8 @@ class QrCodeViewModel @Inject constructor(
     private val vtsSoapClient: VtsSoapClient,
     private val accountManager: AccountManager,
     private val profileDataStore: ProfileDataStore,
-    private val settingsStore: SettingsStore,
     private val artworkStore: PassArtworkStore
 ) : ViewModel() {
-
-    // Read on every access: this view model outlives the page, so the setting can change meanwhile.
-    val defaultTab: PassTab
-        get() = if (settingsStore.openPassOnNfc.value) PassTab.CONTACTLESS else PassTab.QR_CODE
 
     val artwork: StateFlow<PassArtwork>
         get() = artworkStore.artwork

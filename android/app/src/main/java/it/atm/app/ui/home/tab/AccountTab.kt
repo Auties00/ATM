@@ -1,11 +1,8 @@
 package it.atm.app.ui.home.tab
 
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.outlined.Nfc
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Switch
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import it.atm.app.auth.AccountManager
@@ -156,8 +153,6 @@ fun AccountTab(
     onAddAccount: () -> Unit,
     onShowAccountSwitcher: () -> Unit,
     onRefresh: () -> Unit,
-    openPassOnNfc: Boolean,
-    onOpenPassOnNfcChange: (Boolean) -> Unit,
     hasArtwork: Boolean,
     isImportingArtwork: Boolean,
     onImportArtwork: () -> Unit,
@@ -399,8 +394,6 @@ fun AccountTab(
 
         Spacer(modifier = Modifier.height(16.dp))
         SettingsSection(
-            openPassOnNfc = openPassOnNfc,
-            onOpenPassOnNfcChange = onOpenPassOnNfcChange,
             hasArtwork = hasArtwork,
             isImportingArtwork = isImportingArtwork,
             onImportArtwork = onImportArtwork,
@@ -460,8 +453,6 @@ private data class FieldRow(
 
 @Composable
 private fun SettingsSection(
-    openPassOnNfc: Boolean,
-    onOpenPassOnNfcChange: (Boolean) -> Unit,
     hasArtwork: Boolean,
     isImportingArtwork: Boolean,
     onImportArtwork: () -> Unit,
@@ -482,15 +473,6 @@ private fun SettingsSection(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 4.dp)
         )
-        SettingRow(
-            icon = Icons.Outlined.Nfc,
-            title = "Open pass on NFC",
-            description = "Show the Contactless tab first instead of the QR code",
-            modifier = Modifier
-                .toggleable(openPassOnNfc, role = Role.Switch, onValueChange = onOpenPassOnNfcChange)
-        ) {
-            Switch(checked = openPassOnNfc, onCheckedChange = null)
-        }
         SettingRow(
             icon = Icons.Outlined.Palette,
             title = "Official artwork",
@@ -1093,8 +1075,6 @@ private fun SwipeableAccountCard(
 private fun SettingsPreview(hasArtwork: Boolean, isImporting: Boolean = false) {
     AtmTheme(dynamicColor = false) {
         SettingsSection(
-            openPassOnNfc = true,
-            onOpenPassOnNfcChange = {},
             hasArtwork = hasArtwork,
             isImportingArtwork = isImporting,
             onImportArtwork = {},

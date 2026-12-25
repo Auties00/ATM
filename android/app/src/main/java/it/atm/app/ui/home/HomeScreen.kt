@@ -94,7 +94,6 @@ fun HomeScreen(
     val accounts by viewModel.accounts.collectAsState()
     val activeAccountId by viewModel.activeAccountId.collectAsState()
     val loggedOut by viewModel.loggedOut.collectAsState()
-    val openPassOnNfc by viewModel.openPassOnNfc.collectAsState()
     val artwork by viewModel.artwork.collectAsState()
     val isImportingArtwork by viewModel.isImportingArtwork.collectAsState()
     val context = LocalContext.current
@@ -242,8 +241,6 @@ fun HomeScreen(
                     onAddAccount = { viewModel.prepareAddAccount() },
                     onShowAccountSwitcher = { showAccountSwitcher = true },
                     onRefresh = { viewModel.refreshProfile() },
-                    openPassOnNfc = openPassOnNfc,
-                    onOpenPassOnNfcChange = viewModel::setOpenPassOnNfc,
                     hasArtwork = artwork.fileCount > 0,
                     isImportingArtwork = isImportingArtwork,
                     // File managers disagree on the type of APK bundles, so any file can be picked.

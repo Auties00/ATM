@@ -9,7 +9,6 @@ import it.atm.app.data.local.ArtworkFile
 import it.atm.app.data.local.ArtworkImportException
 import it.atm.app.data.local.PassArtworkStore
 import it.atm.app.data.local.ProfileDataStore
-import it.atm.app.data.local.SettingsStore
 import it.atm.app.data.local.SessionJson
 import it.atm.app.data.local.SessionAuth
 import it.atm.app.data.local.SessionSubscription
@@ -47,12 +46,8 @@ class HomeViewModel @Inject constructor(
     private val accountManager: AccountManager,
     private val restClient: AtmRestClient,
     private val profileDataStore: ProfileDataStore,
-    private val settingsStore: SettingsStore,
     private val artworkStore: PassArtworkStore
 ) : ViewModel() {
-
-    val openPassOnNfc: StateFlow<Boolean> = settingsStore.openPassOnNfc
-    fun setOpenPassOnNfc(enabled: Boolean) = settingsStore.setOpenPassOnNfc(enabled)
 
     val artwork = artworkStore.artwork
 
