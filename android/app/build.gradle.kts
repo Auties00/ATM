@@ -1,3 +1,6 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,6 +8,28 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
+}
+
+// Release signing lives outside version control. Create android/keystore.properties
+// from keystore.properties.example after generating the keystore in Android Studio
+// (Build > Generate Signed Bundle / APK).
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        FileInputStream(keystorePropertiesFile).use { load(it) }
+    }
+}
+val releaseStoreFile = keystoreProperties.getProperty("storeFile")
+    ?.takeIf { it.isNotBlank() }
+    ?.let(rootProject::file)
+val hasReleaseSigning = keystorePropertiesFile.exists() &&
+    releaseStoreFile != null &&
+    releaseStoreFile.exists() &&
+    keystoreProperties.getProperty("storePassword").orEmpty().isNotBlank() &&
+    keystoreProperties.getProperty("keyAlias").orEmpty().isNotBlank() &&
+    keystoreProperties.getProperty("keyPassword").orEmpty().isNotBlank()
+if (keystorePropertiesFile.exists() && !hasReleaseSigning) {
+    logger.lifecycle("keystore.properties is present but incomplete; release builds will be unsigned.")
 }
 
 android {
@@ -23,10 +48,24 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
