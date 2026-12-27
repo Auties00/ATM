@@ -1,5 +1,10 @@
 package it.atm.app.ui.home.tab
 
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.tooling.preview.Preview
 import it.atm.app.auth.AccountManager
 import it.atm.app.domain.model.UserProfile
 import androidx.compose.animation.core.Animatable
@@ -104,6 +109,7 @@ import it.atm.app.ui.components.CardShapeA
 import it.atm.app.ui.components.CardShapeB
 import it.atm.app.ui.components.CardShapeC
 import it.atm.app.ui.components.rememberShimmerBrush
+import it.atm.app.ui.theme.AtmTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -147,6 +153,10 @@ fun AccountTab(
     onAddAccount: () -> Unit,
     onShowAccountSwitcher: () -> Unit,
     onRefresh: () -> Unit,
+    hasArtwork: Boolean,
+    isImportingArtwork: Boolean,
+    onImportArtwork: () -> Unit,
+    onRemoveArtwork: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var editingField by remember { mutableStateOf<EditableField?>(null) }
@@ -382,7 +392,16 @@ fun AccountTab(
             )
         }
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+        SettingsSection(
+            hasArtwork = hasArtwork,
+            isImportingArtwork = isImportingArtwork,
+            onImportArtwork = onImportArtwork,
+            onRemoveArtwork = onRemoveArtwork
+        )
+
+        // Lets the last card scroll clear of the floating Export Session button.
+        Spacer(modifier = Modifier.height(96.dp))
         }
         }
     }
@@ -431,6 +450,99 @@ private data class FieldRow(
     val value: String?,
     val editable: EditableField?
 )
+
+@Composable
+private fun SettingsSection(
+    hasArtwork: Boolean,
+    isImportingArtwork: Boolean,
+    onImportArtwork: () -> Unit,
+    onRemoveArtwork: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = CardShapeB,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Text(
+            text = "Settings",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 4.dp)
+        )
+        SettingRow(
+            icon = Icons.Outlined.Palette,
+            title = "Official artwork",
+            description = when {
+                isImportingArtwork -> "Importing…"
+                hasArtwork -> "In use on your passes. Tap to import again"
+                else -> "Pick the official ATM app's APK, or a zip with its images and fonts"
+            },
+            modifier = Modifier.clickable(
+                enabled = !isImportingArtwork,
+                role = Role.Button,
+                onClick = onImportArtwork
+            )
+        ) {
+            if (isImportingArtwork) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+            } else if (hasArtwork) {
+                IconButton(onClick = onRemoveArtwork) {
+                    Icon(Icons.Outlined.Delete, contentDescription = "Remove official artwork")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    modifier: Modifier = Modifier,
+    control: @Composable () -> Unit
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .background(
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                    IconBgShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
+        Spacer(modifier = Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        control()
+    }
+}
 
 @Composable
 private fun InfoSection(
@@ -958,3 +1070,27 @@ private fun SwipeableAccountCard(
         }
     }
 }
+
+@Composable
+private fun SettingsPreview(hasArtwork: Boolean, isImporting: Boolean = false) {
+    AtmTheme(dynamicColor = false) {
+        SettingsSection(
+            hasArtwork = hasArtwork,
+            isImportingArtwork = isImporting,
+            onImportArtwork = {},
+            onRemoveArtwork = {}
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun SettingsSectionPreview() = SettingsPreview(hasArtwork = false)
+
+@Preview
+@Composable
+private fun SettingsWithArtworkPreview() = SettingsPreview(hasArtwork = true)
+
+@Preview
+@Composable
+private fun SettingsImportingPreview() = SettingsPreview(hasArtwork = false, isImporting = true)

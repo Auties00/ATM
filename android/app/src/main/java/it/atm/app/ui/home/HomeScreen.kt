@@ -34,6 +34,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHostState
+import it.atm.app.ui.theme.AtmTheme
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.material3.SnackbarVisuals
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -90,6 +94,8 @@ fun HomeScreen(
     val accounts by viewModel.accounts.collectAsState()
     val activeAccountId by viewModel.activeAccountId.collectAsState()
     val loggedOut by viewModel.loggedOut.collectAsState()
+    val artwork by viewModel.artwork.collectAsState()
+    val isImportingArtwork by viewModel.isImportingArtwork.collectAsState()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -110,10 +116,14 @@ fun HomeScreen(
         uri?.let { viewModel.exportSession(context, it) }
     }
 
+    val artworkPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? -> uri?.let(viewModel::importArtwork) }
+
     LaunchedEffect(snackbarMessage) {
         snackbarMessage?.let { msg ->
             snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(msg.text)
+            snackbarHostState.showSnackbar(HomeSnackbarVisuals(msg.text, msg.isError))
             viewModel.clearSnackbar()
         }
     }
@@ -231,27 +241,22 @@ fun HomeScreen(
                     onAddAccount = { viewModel.prepareAddAccount() },
                     onShowAccountSwitcher = { showAccountSwitcher = true },
                     onRefresh = { viewModel.refreshProfile() },
+                    hasArtwork = artwork.fileCount > 0,
+                    isImportingArtwork = isImportingArtwork,
+                    // File managers disagree on the type of APK bundles, so any file can be picked.
+                    onImportArtwork = { artworkPicker.launch(arrayOf("*/*")) },
+                    onRemoveArtwork = viewModel::removeArtwork,
                     modifier = Modifier.padding(paddingValues)
                 )
             }
         }
 
-        val isErrorSnackbar = snackbarMessage?.isError != false
-        SnackbarHost(
+        HomeSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 16.dp, vertical = bottomBarPadding)
-        ) { data ->
-            Snackbar(
-                snackbarData = data,
-                shape = MaterialTheme.shapes.medium,
-                containerColor = if (isErrorSnackbar) MaterialTheme.colorScheme.errorContainer
-                    else MaterialTheme.colorScheme.primaryContainer,
-                contentColor = if (isErrorSnackbar) MaterialTheme.colorScheme.onErrorContainer
-                    else MaterialTheme.colorScheme.onPrimaryContainer
-            )
-        }
+        )
     }
 
     if (showAddAccountSheet) {
@@ -447,3 +452,44 @@ fun HomeScreen(
         )
     }
 }
+
+private class HomeSnackbarVisuals(
+    override val message: String,
+    val isError: Boolean
+) : SnackbarVisuals {
+    override val actionLabel: String? = null
+    override val withDismissAction = false
+    override val duration = SnackbarDuration.Short
+}
+
+/** Colours come from each snackbar's own visuals, so they hold while it animates out. */
+@Composable
+private fun HomeSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
+    SnackbarHost(hostState, modifier) { data ->
+        val isError = (data.visuals as? HomeSnackbarVisuals)?.isError != false
+        Snackbar(
+            snackbarData = data,
+            shape = MaterialTheme.shapes.medium,
+            containerColor = if (isError) MaterialTheme.colorScheme.errorContainer
+                else MaterialTheme.colorScheme.primaryContainer,
+            contentColor = if (isError) MaterialTheme.colorScheme.onErrorContainer
+                else MaterialTheme.colorScheme.onPrimaryContainer
+        )
+    }
+}
+
+@Composable
+private fun SnackbarPreview(text: String, isError: Boolean) {
+    val hostState = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) { hostState.showSnackbar(HomeSnackbarVisuals(text, isError)) }
+    AtmTheme(dynamicColor = false) { HomeSnackbarHost(hostState) }
+}
+
+@Preview
+@Composable
+private fun SuccessSnackbarPreview() = SnackbarPreview("Official artwork imported", isError = false)
+
+@Preview
+@Composable
+private fun ErrorSnackbarPreview() =
+    SnackbarPreview("No official artwork found in that file", isError = true)
